@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ala.io — Sujuv 2.5D territooriumimäng</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #dce4ec;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    .btn-3d {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18), 0 12px 24px rgba(15, 23, 42, 0.18);
+    }
+    .btn-3d:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), 0 6px 12px rgba(15, 23, 42, 0.15);
+    }
+    .color-swatch {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .color-swatch.selected {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #1e293b;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Floating Fullscreen Toggle Button -->
+  <button id="fullscreenBtn" type="button" aria-label="Täisekraan" title="Täisekraan" class="glass-panel fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-40 w-11 h-11 rounded-2xl flex items-center justify-center text-slate-700 hover:text-blue-600 hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-lg">
+    <svg id="fsIconEnter" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+    </svg>
+    <svg id="fsIconExit" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+    </svg>
+  </button>
+
+  <!-- Active Gameplay HUD -->
+  <div id="hud" class="pointer-events-none fixed inset-0 z-10 hidden">
+    <!-- Top-Left: Score, Progress Bar & Kills -->
+    <div class="absolute top-3 left-3 sm:top-5 sm:left-5 flex flex-col gap-2">
+      <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 min-w-[148px] sm:min-w-[175px]">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Ala</span>
+          <span id="hudPercent" class="text-lg sm:text-xl font-black text-slate-800 tabular-nums">0.0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200/90 rounded-full overflow-hidden mt-1.5 shadow-inner">
+          <div id="hudBar" class="h-full rounded-full transition-all duration-150 ease-out" style="width: 1%; background-color: #3b82f6;"></div>
+        </div>
+        <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-200/70">
+          <div class="flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-rose-500" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L14.8 8.5L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.5L12 2Z"/>
+            </svg>
+            <span class="text-xs font-bold text-slate-600">Tapmised</span>
+          </div>
+          <span id="hudKills" class="text-sm font-black text-slate-800 tabular-nums">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right: Compact Live Leaderboard -->
+    <div class="absolute top-3 right-3 sm:top-5 sm:right-5">
+      <div class="glass-panel rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-3 min-w-[142px] sm:min-w-[170px]">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
+          <span>Edetabel</span>
+          <span id="hudRank" class="text-slate-600">#1</span>
+        </div>
+        <div id="leaderboardList" class="flex flex-col gap-1 text-xs font-bold text-slate-700"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Live Global Minimap -->
+    <div class="absolute bottom-3 right-3 sm:bottom-5 sm:right-5">
+      <div class="glass-panel rounded-full p-1.5 shadow-xl">
+        <canvas id="minimapCanvas" width="128" height="128" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full block bg-slate-100"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Overlay -->
+  <div id="startOverlay" class="fixed inset-0 z-20 flex items-center justify-center p-4 bg-slate-900/15 backdrop-blur-[2px]">
+    <div class="glass-panel animate-pop rounded-3xl p-6 sm:p-8 w-full max-w-sm text-center shadow-2xl">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg mb-3">
+        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3ZM12 5.3L17.2 8.2L12 11.2L6.8 8.2L12 5.3ZM6 10L11 12.9V18.7L6 15.8V10ZM13 18.7V12.9L18 10V15.8L13 18.7Z"/>
+        </svg>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-slate-800">
+        ALA<span class="text-blue-600">.IO</span>
+      </h1>
+      <p class="text-xs sm:text-sm font-medium text-slate-500 mt-1">
+        Reklaamivaba • Sujuv 2.5D • Puuteekraan &amp; Arvuti
+      </p>
+
+      <!-- Color Selector -->
+      <div class="mt-5 mb-4">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Vali tegelane</div>
+        <div id="charPicker" class="grid grid-cols-4 gap-2 mb-2.5"></div>
+        <!-- Emoji otsing / oma emotikon -->
+        <div class="flex gap-1.5 mb-2">
+          <input id="emojiSearchInput" type="text" placeholder="Otsi (nt cat, pizza) või kleebi emoji..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-100/90 border border-slate-200 text-xs font-semibold text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-500" />
+          <button id="emojiSearchBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer shrink-0">Otsi</button>
+        </div>
+        <div id="emojiSearchResults" class="flex flex-wrap justify-center gap-1.5 mb-3 empty:hidden"></div>
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Vali värv</div>
+        <div id="colorPicker" class="flex items-center justify-center gap-3 flex-wrap"></div>
+      </div>
+
+      <!-- Self-cross Toggle -->
+      <label for="selfCrossToggle" class="flex items-center justify-between gap-3 bg-slate-100/90 hover:bg-slate-200/70 transition-colors rounded-2xl px-4 py-3 mb-5 cursor-pointer text-left">
+        <span class="text-xs sm:text-sm font-bold text-slate-700 leading-tight">
+          Oma joonele sõitmine lubatud
+        </span>
+        <span class="relative inline-flex items-center shrink-0">
+          <input id="selfCrossToggle" type="checkbox" checked class="sr-only peer" />
+          <span class="w-11 h-6 bg-slate-300 rounded-full transition-colors peer-checked:bg-blue-600"></span>
+          <span class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></span>
+        </span>
+      </label>
+
+      <button id="playBtn" class="btn-3d w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-lg tracking-wide cursor-pointer">
+        Mängi
+      </button>
+
+      <div class="mt-4 flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500">
+        <span>Rekord: <strong id="startBest" class="text-slate-700">0.0%</strong></span>
+        <span>•</span>
+        <span>Lohista või WASD / Nooled</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverOverlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-900/25 backdrop-blur-[3px]">
+    <div class="glass-panel animate-pop rounded-3xl p-6 sm:p-8 w-full max-w-sm text-center shadow-2xl">
+      <div id="gameOverReason" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-100 text-rose-600 mb-2">
+        Välja langenud
+      </div>
+      <div id="gameOverCheering" class="text-6xl my-1 leading-none select-none animate-bounce">🥳</div>
+      <h2 id="gameOverTitle" class="text-3xl font-black text-slate-800 tracking-tight">Mäng läbi</h2>
+      <div id="gameOverWinner" class="text-sm font-bold text-slate-600 mt-1"></div>
+
+      <div class="grid grid-cols-3 gap-2.5 my-6">
+        <div class="bg-slate-100/90 rounded-2xl p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ala</div>
+          <div id="goPercent" class="text-lg font-black text-slate-800 tabular-nums mt-0.5">0.0%</div>
+        </div>
+        <div class="bg-slate-100/90 rounded-2xl p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Rekord</div>
+          <div id="goBest" class="text-lg font-black text-blue-600 tabular-nums mt-0.5">0.0%</div>
+        </div>
+        <div class="bg-slate-100/90 rounded-2xl p-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tapmised</div>
+          <div id="goKills" class="text-lg font-black text-rose-500 tabular-nums mt-0.5">0</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" class="btn-3d w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-lg tracking-wide cursor-pointer">
+        Uus mäng
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // CONFIGURATION & PALETTES
+      // ============================================================
+      const ARENA_RADIUS = 1050;
+      const GRID_SIZE = 220;
+      const WORLD_SIZE = ARENA_RADIUS * 2;
+      const CELL_SIZE = WORLD_SIZE / GRID_SIZE;
+      const INV_CELL = 1 / CELL_SIZE;
+
+      const BASE_SPEED = 235;
+      const BOT_SPEED = 188;
+      const TURN_SPEED = 8.4;
+      const PLAYER_RADIUS = 15;
+      const TRAIL_SPACING = 9;
+      const INITIAL_BASE_RADIUS = 88;
+      const PLAYER_INITIAL_BASE_RADIUS = 112;
+      const EXTRUDE_Y = 9;
+      const NUM_BOTS = 5;
+      const SPAWN_PROTECT_DURATION = 3.0;
+
+      const PLAYER_COLORS = [
+        { name: 'Cobalt', fill: '#3b82f6', side: '#1d4ed8', trail: '#60a5fa', light: '#93c5fd' },
+        { name: 'Coral', fill: '#f43f5e', side: '#be123c', trail: '#fb7185', light: '#fda4af' },
+        { name: 'Emerald', fill: '#10b981', side: '#047857', trail: '#34d399', light: '#6ee7b7' },
+        { name: 'Amber', fill: '#f59e0b', side: '#b45309', trail: '#fbbf24', light: '#fcd34d' },
+        { name: 'Violet', fill: '#8b5cf6', side: '#5b21b6', trail: '#a78bfa', light: '#c4b5fd' },
+        { name: 'Cyan', fill: '#06b6d4', side: '#0e7490', trail: '#22d3ee', light: '#67e8f9' }
+      ];
+
+      const BOT_PALETTES = [
+        { fill: '#f43f5e', side: '#be123c', trail: '#fb7185', light: '#fda4af' },
+        { fill: '#10b981', side: '#047857', trail: '#34d399', light: '#6ee7b7' },
+        { fill: '#f59e0b', side: '#b45309', trail: '#fbbf24', light: '#fcd34d' },
+        { fill: '#8b5cf6', side: '#5b21b6', trail: '#a78bfa', light: '#c4b5fd' },
+        { fill: '#06b6d4', side: '#0e7490', trail: '#22d3ee', light: '#67e8f9' },
+        { fill: '#ec4899', side: '#be185d', trail: '#f472b6', light: '#f9a8d4' },
+        { fill: '#84cc16', side: '#4d7c0f', trail: '#a3e635', light: '#bef264' },
+        { fill: '#f97316', side: '#c2410c', trail: '#fb923c', light: '#fdba74' }
+      ];
+
+      const BOT_NAMES = ['Milo', 'Nova', 'Zoe', 'Kai', 'Luna', 'Rex', 'Ivy', 'Leo', 'Aria', 'Max'];
+
+      const CHARACTERS = [
+        { id: 'arbuus', emoji: '🍉', label: 'Arbuus', botName: 'Arbuusi-Aadu' },
+        { id: 'banaan', emoji: '🍌', label: 'Banaan', botName: 'Banaani-Berta' },
+        { id: 'avokaado', emoji: '🥑', label: 'Avokaado', botName: 'Avokaado-Arti' },
+        { id: 'maasikas', emoji: '🍓', label: 'Maasikas', botName: 'Maasika-Mati' },
+        { id: 'ananass', emoji: '🍍', label: 'Ananass', botName: 'Ananassi-Anni' },
+        { id: 'pirn', emoji: '🍐', label: 'Pirn', botName: 'Pirni-Peeter' },
+        { id: 'brokoli', emoji: '🥦', label: 'Brokoli', botName: 'Brokoli-Bruno' },
+        { id: 'konn', emoji: '🐸', label: 'Konn', botName: 'Konna-Kalle' }
+      ];
+
+      // ============================================================
+      // DOM ELEMENTS
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const hudEl = document.getElementById('hud');
+      const hudPercentEl = document.getElementById('hudPercent');
+      const hudBarEl = document.getElementById('hudBar');
+      const hudKillsEl = document.getElementById('hudKills');
+      const hudRankEl = document.getElementById('hudRank');
+      const leaderboardListEl = document.getElementById('leaderboardList');
+
+      const minimapCanvas = document.getElementById('minimapCanvas');
+      const mCtx = minimapCanvas.getContext('2d');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const charPickerEl = document.getElementById('charPicker');
+      const emojiSearchInput = document.getElementById('emojiSearchInput');
+      const emojiSearchBtn = document.getElementById('emojiSearchBtn');
+      const emojiSearchResults = document.getElementById('emojiSearchResults');
+      const colorPickerEl = document.getElementById('colorPicker');
+      const selfCrossToggle = document.getElementById('selfCrossToggle');
+      const playBtn = document.getElementById('playBtn');
+      const startBestEl = document.getElementById('startBest');
+
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const gameOverReasonEl = document.getElementById('gameOverReason');
+      const gameOverCheeringEl = document.getElementById('gameOverCheering');
+      const gameOverTitleEl = document.getElementById('gameOverTitle');
+      const gameOverWinnerEl = document.getElementById('gameOverWinner');
+      const goPercentEl = document.getElementById('goPercent');
+      const goBestEl = document.getElementById('goBest');
+      const goKillsEl = document.getElementById('goKills');
+      const restartBtn = document.getElementById('restartBtn');
+
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const fsIconEnter = document.getElementById('fsIconEnter');
+      const fsIconExit = document.getElementById('fsIconExit');
+
+      function updateFullscreenIcon() {
+        const isFs = !!document.fullscreenElement;
+        fsIconEnter.classList.toggle('hidden', isFs);
+        fsIconExit.classList.toggle('hidden', !isFs);
+      }
+
+      fullscreenBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        updateFullscreenIcon();
+        resize();
+      });
+
+      // ============================================================
+      // PRE-ALLOCATED ARENA GRID & OFFSCREEN TERRITORY CANVAS
+      // ============================================================
+      const arenaMask = new Uint8Array(GRID_SIZE * GRID_SIZE);
+      const grid = new Uint8Array(GRID_SIZE * GRID_SIZE);
+      const trailMark = new Uint8Array(GRID_SIZE * GRID_SIZE);
+      const visited = new Uint8Array(GRID_SIZE * GRID_SIZE);
+      const bfsQueue = new Int32Array(GRID_SIZE * GRID_SIZE);
+      let totalPlayableCells = 0;
+
+      // Offscreen baked 2.5D territory canvas for zero-lag rendering
+      const territoryCanvas = document.createElement('canvas');
+      territoryCanvas.width = GRID_SIZE * 2;
+      territoryCanvas.height = GRID_SIZE * 2;
+      const tCtx = territoryCanvas.getContext('2d');
+      const tImg = tCtx.createImageData(GRID_SIZE * 2, GRID_SIZE * 2);
+      const tPixels = new Uint32Array(tImg.data.buffer);
+      let territoryDirty = true;
+
+      function hexToAbgr(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return (255 << 24) | (b << 16) | (g << 8) | r;
+      }
+
+      // Compute circular arena mask once
+      for (let gy = 0; gy < GRID_SIZE; gy++) {
+        for (let gx = 0; gx < GRID_SIZE; gx++) {
+          const wx = (gx + 0.5) * CELL_SIZE - ARENA_RADIUS;
+          const wy = (gy + 0.5) * CELL_SIZE - ARENA_RADIUS;
+          if (wx * wx + wy * wy <= ARENA_RADIUS * ARENA_RADIUS) {
+            arenaMask[gy * GRID_SIZE + gx] = 1;
+            totalPlayableCells++;
+          }
+        }
+      }
+
+      // ============================================================
+      // GAME STATE
+      // ============================================================
+      let selectedColorIdx = Math.floor(Math.random() * PLAYER_COLORS.length);
+      let selectedCharIdx = Math.floor(Math.random() * CHARACTERS.length);
+      let customPlayerChar = null; // { emoji, label, botName }
+      let allowSelfCross = true;
+      let bestPercent = parseFloat(localStorage.getItem('paper2_best') || '0');
+      startBestEl.textContent = bestPercent.toFixed(1) + '%';
+
+      let gameState = 'menu'; // 'menu' | 'playing' | 'gameover'
+      let isVictoryZoom = false;
+      let victoryTimer = 0;
+      let entities = [];
+      let entityById = new Map();
+      let particles = [];
+      let popups = [];
+      let shakeTime = 0;
+      let shakeMag = 0;
+      let lastTime = 0;
+      let hudTimer = 0;
+
+      // Camera
+      const cam = { x: 0, y: 0, zoom: 1 };
+
+      // Viewport
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resize() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ============================================================
+      // CONTROLS (Touch / Mouse Floating Joystick + WASD / Arrows)
+      // ============================================================
+      const joy = {
+        active: false,
+        id: null,
+        originX: 0,
+        originY: 0,
+        currX: 0,
+        currY: 0,
+        angle: null
+      };
+      const keys = new Set();
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (gameState !== 'playing') return;
+        joy.active = true;
+        joy.id = e.pointerId;
+        joy.originX = e.clientX;
+        joy.originY = e.clientY;
+        joy.currX = e.clientX;
+        joy.currY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!joy.active || e.pointerId !== joy.id) return;
+        joy.currX = e.clientX;
+        joy.currY = e.clientY;
+        const dx = joy.currX - joy.originX;
+        const dy = joy.currY - joy.originY;
+        if (dx * dx + dy * dy > 16) {
+          joy.angle = Math.atan2(dy, dx);
+        }
+      });
+
+      function endJoy(e) {
+        if (joy.active && (e.pointerId === joy.id || e.type === 'pointercancel')) {
+          joy.active = false;
+          joy.id = null;
+        }
+      }
+      canvas.addEventListener('pointerup', endJoy);
+      canvas.addEventListener('pointercancel', endJoy);
+
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement === emojiSearchInput) return;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+          keys.add(e.code);
+        }
+        if (e.code === 'Enter' && (gameState === 'menu' || gameState === 'gameover')) {
+          e.preventDefault();
+          startGame();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        keys.delete(e.code);
+      });
+
+      function getKeyboardAngle() {
+        let dx = 0;
+        let dy = 0;
+        if (keys.has('ArrowLeft') || keys.has('KeyA')) dx -= 1;
+        if (keys.has('ArrowRight') || keys.has('KeyD')) dx += 1;
+        if (keys.has('ArrowUp') || keys.has('KeyW')) dy -= 1;
+        if (keys.has('ArrowDown') || keys.has('KeyS')) dy += 1;
+        if (dx === 0 && dy === 0) return null;
+        return Math.atan2(dy, dx);
+      }
+
+      // ============================================================
+      // UI SETUP
+      // ============================================================
+      selfCrossToggle.addEventListener('change', () => {
+        allowSelfCross = selfCrossToggle.checked;
+      });
+
+      CHARACTERS.forEach((ch, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `flex flex-col items-center justify-center rounded-2xl py-2 px-1 cursor-pointer transition-all border-2 ${
+          idx === selectedCharIdx
+            ? 'bg-blue-50 border-blue-500 scale-105 shadow-sm'
+            : 'bg-slate-100/80 border-transparent hover:bg-slate-200/70'
+        }`;
+        btn.innerHTML = `<span class="text-2xl leading-none">${ch.emoji}</span><span class="text-[10px] font-bold text-slate-600 mt-1 truncate max-w-full">${ch.label}</span>`;
+        btn.addEventListener('click', () => {
+          selectedCharIdx = idx;
+          customPlayerChar = null;
+          charPickerEl.querySelectorAll('button').forEach((el, i) => {
+            el.className = `flex flex-col items-center justify-center rounded-2xl py-2 px-1 cursor-pointer transition-all border-2 ${
+              i === idx
+                ? 'bg-blue-50 border-blue-500 scale-105 shadow-sm'
+                : 'bg-slate-100/80 border-transparent hover:bg-slate-200/70'
+            }`;
+          });
+        });
+        charPickerEl.appendChild(btn);
+      });
+
+      const LOCAL_EMOJI_MAP = {
+        kass: ['🐱', '🐈', '😸'],
+        koer: ['🐶', '🐕', '🐩'],
+        rebane: ['🦊'],
+        karu: ['🐻', '🐼', '🐨'],
+        lõvi: ['🦁'],
+        ahv: ['🐵', '🙈'],
+        part: ['🦆'],
+        kala: ['🐟', '🐠', '🦈'],
+        pizza: ['🍕'],
+        pitsa: ['🍕'],
+        burger: ['🍔'],
+        jäätis: ['🍦', '🍨'],
+        õun: ['🍎', '🍏'],
+        kirss: ['🍒'],
+        auto: ['🚗', '🏎️', '🚕'],
+        rakett: ['🚀'],
+        tulnukas: ['👽'],
+        kummitus: ['👻'],
+        robot: ['🤖'],
+        kuningas: ['👑', '🤴'],
+        täht: ['⭐', '🌟'],
+        tuli: ['🔥']
+      };
+
+      function selectCustomEmoji(emoji, label) {
+        customPlayerChar = {
+          emoji,
+          label: label || 'Oma',
+          botName: label ? `${label}-Mina` : 'Sina'
+        };
+        charPickerEl.querySelectorAll('button').forEach((el) => {
+          el.className = 'flex flex-col items-center justify-center rounded-2xl py-2 px-1 cursor-pointer transition-all border-2 bg-slate-100/80 border-transparent hover:bg-slate-200/70';
+        });
+        emojiSearchResults.querySelectorAll('button').forEach((el) => {
+          const isMatch = el.dataset.emoji === emoji;
+          el.className = `w-9 h-9 rounded-xl text-xl flex items-center justify-center cursor-pointer transition-all border-2 ${
+            isMatch ? 'bg-blue-50 border-blue-500 scale-110 shadow-sm' : 'bg-slate-100 border-transparent hover:bg-slate-200'
+          }`;
+        });
+      }
+
+      function renderEmojiResults(list, label) {
+        emojiSearchResults.innerHTML = '';
+        list.slice(0, 8).forEach((em) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.emoji = em;
+          b.textContent = em;
+          b.className = 'w-9 h-9 rounded-xl text-xl flex items-center justify-center cursor-pointer transition-all border-2 bg-slate-100 border-transparent hover:bg-slate-200';
+          b.addEventListener('click', () => selectCustomEmoji(em, label));
+          emojiSearchResults.appendChild(b);
+        });
+        if (list.length > 0) selectCustomEmoji(list[0], label);
+      }
+
+      async function searchEmojis() {
+        const q = emojiSearchInput.value.trim();
+        if (!q) return;
+
+        // Kui kasutaja kleepis/sisestas otse emotikoni
+        if (/\p{Extended_Pictographic}/u.test(q) && q.length <= 6) {
+          renderEmojiResults([q], '');
+          return;
+        }
+
+        const lower = q.toLowerCase();
+        if (LOCAL_EMOJI_MAP[lower]) {
+          renderEmojiResults(LOCAL_EMOJI_MAP[lower], q);
+          return;
+        }
+
+        emojiSearchBtn.textContent = '...';
+        try {
+          const res = await fetch(`https://api.emojisworld.fr/v1/search?q=${encodeURIComponent(lower)}&limit=8`);
+          const data = await res.json();
+          const emojis = (data && Array.isArray(data.results)) ? data.results.map((r) => r.emoji).filter(Boolean) : [];
+          if (emojis.length > 0) {
+            renderEmojiResults(emojis, q);
+          } else {
+            emojiSearchResults.innerHTML = '<span class="text-[11px] font-semibold text-slate-400">Ei leitud — proovi inglise keeles või kleebi emoji otse</span>';
+          }
+        } catch (_) {
+          emojiSearchResults.innerHTML = '<span class="text-[11px] font-semibold text-slate-400">Otsing pole hetkel kättesaadav — kleebi emoji otse</span>';
+        } finally {
+          emojiSearchBtn.textContent = 'Otsi';
+        }
+      }
+
+      emojiSearchBtn.addEventListener('click', searchEmojis);
+      emojiSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchEmojis();
+        }
+      });
+
+      PLAYER_COLORS.forEach((c, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `color-swatch w-9 h-9 rounded-full cursor-pointer shadow-md ${idx === selectedColorIdx ? 'selected' : ''}`;
+        btn.style.backgroundColor = c.fill;
+        btn.setAttribute('aria-label', c.name);
+        btn.addEventListener('click', () => {
+          selectedColorIdx = idx;
+          colorPickerEl.querySelectorAll('.color-swatch').forEach((el, i) => {
+            el.classList.toggle('selected', i === idx);
+          });
+        });
+        colorPickerEl.appendChild(btn);
+      });
+
+      playBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+
+      // ============================================================
+      // HELPER FUNCTIONS
+      // ============================================================
+      function worldToGrid(wx, wy) {
+        const gx = Math.floor((wx + ARENA_RADIUS) * INV_CELL);
+        const gy = Math.floor((wy + ARENA_RADIUS) * INV_CELL);
+        return [gx, gy];
+      }
+
+      function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function turnToward(current, target, maxStep) {
+        const diff = normalizeAngle(target - current);
+        if (Math.abs(diff) <= maxStep) return target;
+        return current + Math.sign(diff) * maxStep;
+      }
+
+      function distToSegmentSq(px, py, ax, ay, bx, by) {
+        const abx = bx - ax;
+        const aby = by - ay;
+        const apx = px - ax;
+        const apy = py - ay;
+        const abLenSq = abx * abx + aby * aby;
+        if (abLenSq < 0.0001) return apx * apx + apy * apy;
+        const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / abLenSq));
+        const cx = ax + t * abx;
+        const cy = ay + t * aby;
+        const dx = px - cx;
+        const dy = py - cy;
+        return dx * dx + dy * dy;
+      }
+
+      function triggerShake(mag, duration) {
+        shakeMag = Math.max(shakeMag, mag);
+        shakeTime = Math.max(shakeTime, duration);
+      }
+
+      function vibrate(ms) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(ms); } catch (_) {}
+        }
+      }
+
+      function spawnConfetti(wx, wy, color, count = 18) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 60 + Math.random() * 190;
+          particles.push({
+            x: wx,
+            y: wy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 40,
+            size: 4 + Math.random() * 5,
+            color,
+            life: 0.55 + Math.random() * 0.45,
+            maxLife: 1.0,
+            rot: Math.random() * Math.PI,
+            vRot: (Math.random() - 0.5) * 10
+          });
+        }
+      }
+
+      function spawnPopup(wx, wy, text, color) {
+        popups.push({ x: wx, y: wy, text, color, life: 1.15, maxLife: 1.15 });
+      }
+
+      // ============================================================
+      // ENTITY CREATION & TERRITORY ENGINE
+      function createEntity(id, name, palette, isPlayer, x, y, baseRadius, charEmoji = '🍉') {
+        const entity = {
+          id,
+          name,
+          isPlayer,
+          emoji: charEmoji,
+          fill: palette.fill,
+          side: palette.side,
+          trailColor: palette.trail,
+          light: palette.light,
+          fillAbgr: hexToAbgr(palette.fill),
+          sideAbgr: hexToAbgr(palette.side),
+          x,
+          y,
+          angle: Math.atan2(-y, -x),
+          targetAngle: Math.atan2(-y, -x),
+          speed: isPlayer ? BASE_SPEED : BOT_SPEED,
+          alive: true,
+          kills: 0,
+          cells: 0,
+          percent: 0,
+          outside: false,
+          trail: [],
+          wagons: [],
+          history: [],
+          spawnProtect: isPlayer ? SPAWN_PROTECT_DURATION : 0,
+          // AI state
+          aiState: 'expand',
+          aiTimer: 0.8 + Math.random() * 1.4,
+          aiTargetAngle: Math.random() * Math.PI * 2
+        };
+
+        // Stamp starting circular base
+        const rSq = baseRadius * baseRadius;
+        for (let gy = 0; gy < GRID_SIZE; gy++) {
+          for (let gx = 0; gx < GRID_SIZE; gx++) {
+            const idx = gy * GRID_SIZE + gx;
+            if (!arenaMask[idx]) continue;
+            const wx = (gx + 0.5) * CELL_SIZE - ARENA_RADIUS;
+            const wy = (gy + 0.5) * CELL_SIZE - ARENA_RADIUS;
+            const dx = wx - x;
+            const dy = wy - y;
+            if (dx * dx + dy * dy <= rSq) {
+              grid[idx] = id;
+            }
+          }
+        }
+        recalcEntityCounts();
+        territoryDirty = true;
+        return entity;
+      }
+
+      function recalcEntityCounts() {
+        for (const e of entities) e.cells = 0;
+        for (let i = 0; i < grid.length; i++) {
+          const owner = grid[i];
+          if (owner > 0) {
+            const ent = entityById.get(owner);
+            if (ent) ent.cells++;
+          }
+        }
+        for (const e of entities) {
+          e.percent = (e.cells / totalPlayableCells) * 100;
+        }
+      }
+
+      function rasterizeTrailToMarks(trail, markVal) {
+        for (let i = 0; i < trail.length - 1; i++) {
+          const a = trail[i];
+          const b = trail[i + 1];
+          const dist = Math.hypot(b.x - a.x, b.y - a.y);
+          const steps = Math.max(1, Math.ceil(dist / (CELL_SIZE * 0.45)));
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const wx = a.x + (b.x - a.x) * t;
+            const wy = a.y + (b.y - a.y) * t;
+            const [gx, gy] = worldToGrid(wx, wy);
+            for (let oy = -1; oy <= 1; oy++) {
+              for (let ox = -1; ox <= 1; ox++) {
+                const nx = gx + ox;
+                const ny = gy + oy;
+                if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+                  const idx = ny * GRID_SIZE + nx;
+                  if (arenaMask[idx]) trailMark[idx] = markVal;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function captureTerritory(entity) {
+        if (entity.trail.length < 2) {
+          entity.trail.length = 0;
+          entity.outside = false;
+          return;
+        }
+
+        const prevCells = entity.cells;
+        trailMark.fill(0);
+        visited.fill(0);
+
+        // Stamp trail cells as barrier
+        rasterizeTrailToMarks(entity.trail, 1);
+
+        // Flood fill from outside arena bounds to find enclosed area
+        let head = 0;
+        let tail = 0;
+        for (let gx = 0; gx < GRID_SIZE; gx++) {
+          const topIdx = gx;
+          const botIdx = (GRID_SIZE - 1) * GRID_SIZE + gx;
+          if (!visited[topIdx] && grid[topIdx] !== entity.id && !trailMark[topIdx]) {
+            visited[topIdx] = 1;
+            bfsQueue[tail++] = topIdx;
+          }
+          if (!visited[botIdx] && grid[botIdx] !== entity.id && !trailMark[botIdx]) {
+            visited[botIdx] = 1;
+            bfsQueue[tail++] = botIdx;
+          }
+        }
+        for (let gy = 0; gy < GRID_SIZE; gy++) {
+          const leftIdx = gy * GRID_SIZE;
+          const rightIdx = gy * GRID_SIZE + (GRID_SIZE - 1);
+          if (!visited[leftIdx] && grid[leftIdx] !== entity.id && !trailMark[leftIdx]) {
+            visited[leftIdx] = 1;
+            bfsQueue[tail++] = leftIdx;
+          }
+          if (!visited[rightIdx] && grid[rightIdx] !== entity.id && !trailMark[rightIdx]) {
+            visited[rightIdx] = 1;
+            bfsQueue[tail++] = rightIdx;
+          }
+        }
+
+        while (head < tail) {
+          const curr = bfsQueue[head++];
+          const gx = curr % GRID_SIZE;
+          const gy = (curr - gx) / GRID_SIZE;
+
+          if (gx > 0) {
+            const n = curr - 1;
+            if (!visited[n] && grid[n] !== entity.id && !trailMark[n]) {
+              visited[n] = 1;
+              bfsQueue[tail++] = n;
+            }
+          }
+          if (gx < GRID_SIZE - 1) {
+            const n = curr + 1;
+            if (!visited[n] && grid[n] !== entity.id && !trailMark[n]) {
+              visited[n] = 1;
+              bfsQueue[tail++] = n;
+            }
+          }
+          if (gy > 0) {
+            const n = curr - GRID_SIZE;
+            if (!visited[n] && grid[n] !== entity.id && !trailMark[n]) {
+              visited[n] = 1;
+              bfsQueue[tail++] = n;
+            }
+          }
+          if (gy < GRID_SIZE - 1) {
+            const n = curr + GRID_SIZE;
+            if (!visited[n] && grid[n] !== entity.id && !trailMark[n]) {
+              visited[n] = 1;
+              bfsQueue[tail++] = n;
+            }
+          }
+        }
+
+        // Convert all enclosed cells + trail cells to entity's territory
+        for (let i = 0; i < grid.length; i++) {
+          if (!arenaMask[i]) continue;
+          if (trailMark[i] || (!visited[i] && grid[i] !== entity.id)) {
+            grid[i] = entity.id;
+          }
+        }
+
+        entity.trail.length = 0;
+        entity.outside = false;
+        recalcEntityCounts();
+        territoryDirty = true;
+
+        const gained = ((entity.cells - prevCells) / totalPlayableCells) * 100;
+        if (entity.isPlayer && gained >= 0.4) {
+          spawnConfetti(entity.x, entity.y, entity.fill, gained > 5 ? 28 : 14);
+          spawnPopup(entity.x, entity.y - 26, `+${gained.toFixed(1)}%`, entity.fill);
+          if (gained > 3) {
+            triggerShake(Math.min(7, gained * 0.6), 0.18);
+            vibrate(25);
+          }
+        }
+
+        if (entity.isPlayer && entity.percent > bestPercent) {
+          bestPercent = entity.percent;
+          localStorage.setItem('paper2_best', bestPercent.toFixed(2));
+        }
+
+        // Check victory condition (98%+)
+        if (entity.isPlayer && entity.percent >= 98) {
+          endGame('Võitsid!', 'Kogu ala vallutatud');
+        }
+      }
+
+      function transferEntityTerritory(victim, killer) {
+        const victimCellsBefore = victim.cells;
+
+        // Transfer all existing territory cells
+        for (let i = 0; i < grid.length; i++) {
+          if (grid[i] === victim.id) {
+            grid[i] = killer ? killer.id : 0;
+          }
+        }
+
+        // Also absorb victim's active trail cells if killed by someone
+        if (killer && victim.trail.length >= 2) {
+          trailMark.fill(0);
+          rasterizeTrailToMarks(victim.trail, 1);
+          for (let i = 0; i < grid.length; i++) {
+            if (trailMark[i] && arenaMask[i]) {
+              grid[i] = killer.id;
+            }
+          }
+        }
+
+        victim.trail.length = 0;
+        victim.outside = false;
+        recalcEntityCounts();
+        territoryDirty = true;
+        updateTerritoryCanvas();
+
+        if (killer) {
+          const stolenPct = (victimCellsBefore / totalPlayableCells) * 100;
+          if (killer.isPlayer) {
+            spawnConfetti(victim.x, victim.y, killer.fill, 30);
+            spawnPopup(victim.x, victim.y - 32, `+${stolenPct.toFixed(1)}% VARASTATUD!`, killer.fill);
+            triggerShake(9, 0.25);
+            vibrate([35, 30, 55]);
+            if (killer.percent > bestPercent) {
+              bestPercent = killer.percent;
+              localStorage.setItem('paper2_best', bestPercent.toFixed(2));
+            }
+          }
+        }
+      }
+
+      function eliminateEntity(victim, killer, reasonText) {
+        if (!victim.alive) return;
+        victim.alive = false;
+
+        spawnConfetti(victim.x, victim.y, victim.fill, 26);
+
+        if (killer && killer.id !== victim.id) {
+          killer.kills++;
+          // Lisa kaotaja võitja selja taha rongivagunina (ja võta ka tema vagunid kaasa)
+          killer.wagons.push({ emoji: victim.emoji, name: victim.name, fill: victim.fill });
+          if (victim.wagons && victim.wagons.length > 0) {
+            for (const w of victim.wagons) killer.wagons.push(w);
+            victim.wagons.length = 0;
+          }
+        }
+
+        transferEntityTerritory(victim, killer && killer.id !== victim.id ? killer : null);
+        updateHud();
+
+        if (victim.isPlayer) {
+          triggerShake(11, 0.35);
+          vibrate(120);
+          endGame('Mäng läbi', reasonText || 'Välja langenud');
+        }
+      }
+
+      // ============================================================
+      // BAKE 2.5D TERRITORY CANVAS
+      // ============================================================
+      function updateTerritoryCanvas() {
+        if (!territoryDirty) return;
+        territoryDirty = false;
+
+        const W = GRID_SIZE * 2;
+        tPixels.fill(0);
+
+        for (let gy = 0; gy < GRID_SIZE; gy++) {
+          const pyTop = gy * 2;
+          const row0 = pyTop * W;
+          const row1 = (pyTop + 1) * W;
+
+          for (let gx = 0; gx < GRID_SIZE; gx++) {
+            const owner = grid[gy * GRID_SIZE + gx];
+            if (owner === 0) continue;
+            const ent = entityById.get(owner);
+            if (!ent) continue;
+
+            const belowOwner = gy < GRID_SIZE - 1 ? grid[(gy + 1) * GRID_SIZE + gx] : 0;
+            const isBottomEdge = belowOwner !== owner;
+            const px = gx * 2;
+
+            tPixels[row0 + px] = ent.fillAbgr;
+            tPixels[row0 + px + 1] = ent.fillAbgr;
+
+            const botCol = isBottomEdge ? ent.sideAbgr : ent.fillAbgr;
+            tPixels[row1 + px] = botCol;
+            tPixels[row1 + px + 1] = botCol;
+          }
+        }
+        tCtx.putImageData(tImg, 0, 0);
+      }
+
+      // ============================================================
+      // AI LOGIC
+      // ============================================================
+      function updateBotAI(bot, dt) {
+        bot.aiTimer -= dt;
+        const distFromCenter = Math.hypot(bot.x, bot.y);
+
+        // Stay inside arena
+        if (distFromCenter > ARENA_RADIUS - 140) {
+          bot.targetAngle = Math.atan2(-bot.y, -bot.x);
+          return;
+        }
+
+        // Occasionally try to cut off nearby opponent trails
+        let targetTrailPt = null;
+        let bestDistSq = 210 * 210;
+        for (const other of entities) {
+          if (!other.alive || other.id === bot.id || other.spawnProtect > 0) continue;
+          if (other.trail.length < 4) continue;
+          for (let i = 0; i < other.trail.length - 1; i += 2) {
+            const pt = other.trail[i];
+            const dx = pt.x - bot.x;
+            const dy = pt.y - bot.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              targetTrailPt = pt;
+            }
+          }
+        }
+        if (targetTrailPt) {
+          bot.targetAngle = Math.atan2(targetTrailPt.y - bot.y, targetTrailPt.x - bot.x);
+          return;
+        }
+
+        if (bot.aiTimer <= 0) {
+          if (!bot.outside) {
+            // Head outward to expand
+            bot.aiState = 'expand';
+            bot.aiTimer = 1.1 + Math.random() * 1.4;
+            bot.aiTargetAngle = bot.angle + (Math.random() - 0.5) * 1.8;
+          } else {
+            // Return toward own base
+            bot.aiState = 'return';
+            bot.aiTimer = 0.9 + Math.random() * 1.0;
+            // Find an approximate cell belonging to bot
+            let sumX = 0, sumY = 0, cnt = 0;
+            for (let i = 0; i < grid.length; i += 17) {
+              if (grid[i] === bot.id) {
+                const gx = i % GRID_SIZE;
+                const gy = (i - gx) / GRID_SIZE;
+                sumX += (gx + 0.5) * CELL_SIZE - ARENA_RADIUS;
+                sumY += (gy + 0.5) * CELL_SIZE - ARENA_RADIUS;
+                cnt++;
+              }
+            }
+            if (cnt > 0) {
+              bot.aiTargetAngle = Math.atan2(sumY / cnt - bot.y, sumX / cnt - bot.x);
+            } else {
+              bot.aiTargetAngle = Math.atan2(-bot.y, -bot.x);
+            }
+          }
+        }
+
+        bot.targetAngle = bot.aiTargetAngle;
+      }
+
+      // ============================================================
+      // START & END GAME
+      // ============================================================
+      function startGame() {
+        allowSelfCross = selfCrossToggle.checked;
+        isVictoryZoom = false;
+        victoryTimer = 0;
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        gameOverOverlay.classList.remove('flex');
+        hudEl.classList.remove('hidden');
+
+        grid.fill(0);
+        entities = [];
+        entityById.clear();
+        particles = [];
+        popups = [];
+        territoryDirty = true;
+
+        // Spawn Player near center with larger base and 3s spawn shield
+        const playerPalette = PLAYER_COLORS[selectedColorIdx];
+        const playerChar = customPlayerChar || CHARACTERS[selectedCharIdx];
+        const player = createEntity(1, playerChar.botName, playerPalette, true, 0, 0, PLAYER_INITIAL_BASE_RADIUS, playerChar.emoji);
+        entities.push(player);
+        entityById.set(player.id, player);
+
+        // Spawn Bots in a wide ring around the arena with random funny characters
+        const botPalettes = BOT_PALETTES.filter((p) => p.fill !== playerPalette.fill);
+        const availableBotChars = CHARACTERS.filter((_, idx) => idx !== selectedCharIdx);
+        for (let i = 0; i < NUM_BOTS; i++) {
+          const ang = (i / NUM_BOTS) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+          const dist = 560 + Math.random() * 240;
+          const bx = Math.cos(ang) * dist;
+          const by = Math.sin(ang) * dist;
+          const pal = botPalettes[i % botPalettes.length];
+          const botChar = availableBotChars[i % availableBotChars.length] || CHARACTERS[i % CHARACTERS.length];
+          const bot = createEntity(i + 2, botChar.botName, pal, false, bx, by, INITIAL_BASE_RADIUS, botChar.emoji);
+          entities.push(bot);
+          entityById.set(bot.id, bot);
+        }
+
+        cam.x = player.x;
+        cam.y = player.y;
+        cam.zoom = 1;
+        gameState = 'playing';
+        updateTerritoryCanvas();
+        updateHud();
+      }
+
+      function endGame(title, reason) {
+        gameState = 'gameover';
+        joy.active = false;
+        isVictoryZoom = (title === 'Võitsid!');
+        victoryTimer = 0;
+        const player = entityById.get(1);
+        gameOverTitleEl.textContent = title;
+        gameOverReasonEl.textContent = reason;
+        const sorted = [...entities].filter((e) => e.alive).sort((a, b) => b.percent - a.percent);
+        const winner = (player && title === 'Võitsid!') ? player : (sorted[0] || player);
+        const loser = (player && winner && player.id !== winner.id)
+          ? player
+          : (entities.find((e) => winner && e.id !== winner.id) || null);
+
+        if (winner) {
+          const winnerHtml = `
+            <div class="relative inline-block w-20 h-20 animate-bounce" title="${winner.name}">
+              <span class="text-6xl leading-none flex items-center justify-center w-full h-full">${winner.emoji}</span>
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 64 64">
+                <!-- Rõõmsad silmad -->
+                <circle cx="24" cy="28" r="5" fill="#fff" stroke="#0f172a" stroke-width="2"/>
+                <circle cx="40" cy="28" r="5" fill="#fff" stroke="#0f172a" stroke-width="2"/>
+                <circle cx="24" cy="27" r="2.3" fill="#0f172a"/>
+                <circle cx="40" cy="27" r="2.3" fill="#0f172a"/>
+                <!-- Lai juubeldav naeratus -->
+                <path d="M21 38 Q32 50 43 38" fill="#0f172a" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M25 41 Q32 46 39 41" fill="#fb7185"/>
+              </svg>
+              <span class="absolute -top-2 -right-2 text-2xl">🎉</span>
+            </div>`;
+          const loserHtml = loser ? `
+            <div class="relative inline-block w-14 h-14 opacity-90 translate-y-2" title="${loser.name}">
+              <span class="text-4xl leading-none flex items-center justify-center w-full h-full grayscale-[25%]">${loser.emoji}</span>
+              <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 64 64">
+                <!-- Kurvad silmad ja kulmud -->
+                <path d="M18 22 L27 25" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M46 22 L37 25" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="24" cy="30" r="4.5" fill="#fff" stroke="#0f172a" stroke-width="2"/>
+                <circle cx="40" cy="30" r="4.5" fill="#fff" stroke="#0f172a" stroke-width="2"/>
+                <circle cx="24" cy="31" r="2" fill="#0f172a"/>
+                <circle cx="40" cy="31" r="2" fill="#0f172a"/>
+                <!-- Pisar -->
+                <path d="M42 36 Q46 42 42 44 Q38 42 42 36 Z" fill="#38bdf8"/>
+                <!-- Väga kurb suu -->
+                <path d="M22 46 Q32 36 42 46" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>` : '';
+          gameOverCheeringEl.className = 'flex items-center justify-center gap-4 my-2 select-none';
+          gameOverCheeringEl.innerHTML = winnerHtml + loserHtml;
+          gameOverWinnerEl.textContent = `Võitja: ${winner.name} (${winner.percent.toFixed(1)}%)`;
+        } else {
+          gameOverCheeringEl.className = 'text-6xl my-1 leading-none select-none animate-bounce';
+          gameOverCheeringEl.textContent = '🥳';
+          gameOverWinnerEl.textContent = '';
+        }
+        goPercentEl.textContent = (player ? player.percent : 0).toFixed(1) + '%';
+        goBestEl.textContent = bestPercent.toFixed(1) + '%';
+        goKillsEl.textContent = player ? player.kills : 0;
+        startBestEl.textContent = bestPercent.toFixed(1) + '%';
+
+        gameOverOverlay.classList.remove('hidden');
+        gameOverOverlay.classList.add('flex');
+      }
+
+      // ============================================================
+      // UPDATE LOOP
+      // ============================================================
+      function update(dt) {
+        if (shakeTime > 0) {
+          shakeTime = Math.max(0, shakeTime - dt);
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 260 * dt;
+          p.rot += p.vRot * dt;
+        }
+
+        // Popups
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.life -= dt;
+          if (pop.life <= 0) {
+            popups.splice(i, 1);
+            continue;
+          }
+          pop.y -= 42 * dt;
+        }
+
+        // Võidu puhul suumi kaamera sujuvalt välja kogu ringi kohale
+        if (gameState === 'gameover' && isVictoryZoom) {
+          victoryTimer += dt;
+          cam.x += (0 - cam.x) * Math.min(1, dt * 3.5);
+          cam.y += (0 - cam.y) * Math.min(1, dt * 3.5);
+          const fitZoom = Math.min(viewW, viewH) / (WORLD_SIZE * 1.18);
+          cam.zoom += (fitZoom - cam.zoom) * Math.min(1, dt * 2.5);
+        }
+
+        if (gameState !== 'playing') return;
+
+        // Movement & Trail generation
+        for (const e of entities) {
+          if (!e.alive) continue;
+
+          if (e.spawnProtect > 0) {
+            e.spawnProtect = Math.max(0, e.spawnProtect - dt);
+          }
+
+          if (e.isPlayer) {
+            const kbAngle = getKeyboardAngle();
+            if (kbAngle !== null) {
+              e.targetAngle = kbAngle;
+            } else if (joy.active && joy.angle !== null) {
+              e.targetAngle = joy.angle;
+            }
+          } else {
+            updateBotAI(e, dt);
+          }
+
+          e.angle = turnToward(e.angle, e.targetAngle, TURN_SPEED * dt);
+          e.x += Math.cos(e.angle) * e.speed * dt;
+          e.y += Math.sin(e.angle) * e.speed * dt;
+
+          // Salvesta liikumise ajalugu rongivagunite jaoks
+          const lastHist = e.history[0];
+          if (!lastHist || Math.hypot(e.x - lastHist.x, e.y - lastHist.y) >= 4) {
+            e.history.unshift({ x: e.x, y: e.y, angle: e.angle });
+            const maxHist = Math.max(40, (e.wagons.length + 1) * 14);
+            if (e.history.length > maxHist) e.history.length = maxHist;
+          }
+
+          // Keep inside circular arena border
+          const distFromCenter = Math.hypot(e.x, e.y);
+          if (distFromCenter > ARENA_RADIUS - PLAYER_RADIUS) {
+            const nx = e.x / distFromCenter;
+            const ny = e.y / distFromCenter;
+            e.x = nx * (ARENA_RADIUS - PLAYER_RADIUS);
+            e.y = ny * (ARENA_RADIUS - PLAYER_RADIUS);
+          }
+
+          const [gx, gy] = worldToGrid(e.x, e.y);
+          const onOwnTerritory =
+            gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE &&
+            grid[gy * GRID_SIZE + gx] === e.id;
+
+          if (!onOwnTerritory) {
+            if (!e.outside) {
+              e.outside = true;
+              e.trail.push({ x: e.x, y: e.y });
+            } else {
+              const last = e.trail[e.trail.length - 1];
+              if (Math.hypot(e.x - last.x, e.y - last.y) >= TRAIL_SPACING) {
+                e.trail.push({ x: e.x, y: e.y });
+              }
+            }
+          } else if (e.outside) {
+            e.trail.push({ x: e.x, y: e.y });
+            captureTerritory(e);
+          }
+        }
+
+        // Trail Collision Detection
+        const enemyHitRadiusSq = (PLAYER_RADIUS + 4) * (PLAYER_RADIUS + 4);
+        const selfHitRadiusSq = (PLAYER_RADIUS - 3) * (PLAYER_RADIUS - 3);
+
+        for (const attacker of entities) {
+          if (!attacker.alive) continue;
+
+          for (const victim of entities) {
+            if (!victim.alive || victim.trail.length < 3) continue;
+            if (victim.spawnProtect > 0 && attacker.id !== victim.id) continue;
+
+            const isSelf = attacker.id === victim.id;
+            // Respect the start-screen rule: allow crossing own trail when enabled
+            if (isSelf && allowSelfCross) continue;
+            // Self-collision skips more recent segments to avoid accidental kills on tight turns
+            const maxIdx = isSelf ? victim.trail.length - 14 : victim.trail.length - 1;
+            const hitSq = isSelf ? selfHitRadiusSq : enemyHitRadiusSq;
+            if (maxIdx <= 0) continue;
+
+            for (let i = 0; i < maxIdx; i++) {
+              const a = victim.trail[i];
+              const b = victim.trail[i + 1];
+              if (distToSegmentSq(attacker.x, attacker.y, a.x, a.y, b.x, b.y) <= hitSq) {
+                eliminateEntity(
+                  victim,
+                  isSelf ? null : attacker,
+                  isSelf ? 'Sõitsid oma joonele!' : `${attacker.name} lõikas läbi`
+                );
+                break;
+              }
+            }
+          }
+        }
+
+        // Respawn bots if very few remain so action stays fun
+        const aliveBots = entities.filter((e) => !e.isPlayer && e.alive).length;
+        if (aliveBots < 2) {
+          const id = Math.floor(Math.random() * 200) + 10;
+          if (!entityById.has(id)) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 620 + Math.random() * 220;
+            const pal = BOT_PALETTES[Math.floor(Math.random() * BOT_PALETTES.length)];
+            const botChar = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
+            const bot = createEntity(
+              id,
+              botChar.botName,
+              pal,
+              false,
+              Math.cos(ang) * dist,
+              Math.sin(ang) * dist,
+              INITIAL_BASE_RADIUS * 0.9,
+              botChar.emoji
+            );
+            entities.push(bot);
+            entityById.set(bot.id, bot);
+          }
+        }
+
+        // Smooth camera follow + dynamic zoom based on player size
+        const player = entityById.get(1);
+        if (player && player.alive) {
+          cam.x += (player.x - cam.x) * Math.min(1, dt * 8);
+          cam.y += (player.y - cam.y) * Math.min(1, dt * 8);
+          const baseZoom = Math.min(viewW, viewH) < 600 ? 0.78 : 0.96;
+          const targetZoom = Math.max(0.56, baseZoom - player.percent * 0.0042);
+          cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 3);
+        }
+
+        updateTerritoryCanvas();
+
+        hudTimer += dt;
+        if (hudTimer >= 0.12) {
+          hudTimer = 0;
+          updateHud();
+        }
+      }
+
+      function updateHud() {
+        const player = entityById.get(1);
+        if (!player) return;
+
+        hudPercentEl.textContent = player.percent.toFixed(1) + '%';
+        hudBarEl.style.width = Math.min(100, Math.max(1.5, player.percent)) + '%';
+        hudBarEl.style.backgroundColor = player.fill;
+        hudKillsEl.textContent = player.kills;
+
+        const sorted = [...entities].filter((e) => e.alive).sort((a, b) => b.percent - a.percent);
+        const rank = sorted.findIndex((e) => e.id === player.id) + 1;
+        hudRankEl.textContent = rank > 0 ? `#${rank}` : '-';
+
+        const top5 = sorted.slice(0, 5);
+        leaderboardListEl.innerHTML = top5.map((e, i) => `
+          <div class="flex items-center justify-between gap-2 ${e.isPlayer ? 'text-blue-600' : 'text-slate-700'}">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${e.fill}"></span>
+              <span class="truncate">${i + 1}. ${e.emoji} ${e.name}</span>
+            </div>
+            <span class="tabular-nums font-extrabold">${e.percent.toFixed(1)}%</span>
+          </div>
+        `).join('');
+      }
+
+      // ============================================================
+      // RENDERING
+      // ============================================================
+      function drawMinimap() {
+        const mw = minimapCanvas.width;
+        const mh = minimapCanvas.height;
+        const r = mw / 2;
+
+        mCtx.clearRect(0, 0, mw, mh);
+        mCtx.save();
+        mCtx.beginPath();
+        mCtx.arc(r, r, r - 2, 0, Math.PI * 2);
+        mCtx.clip();
+
+        mCtx.fillStyle = '#e2e8f0';
+        mCtx.fillRect(0, 0, mw, mh);
+
+        // Reuse baked territory canvas directly for zero-lag minimap
+        mCtx.drawImage(territoryCanvas, 0, 0, mw, mh);
+
+        // Draw entities on minimap
+        const scale = mw / WORLD_SIZE;
+        for (const e of entities) {
+          if (!e.alive) continue;
+          const mx = (e.x + ARENA_RADIUS) * scale;
+          const my = (e.y + ARENA_RADIUS) * scale;
+          mCtx.beginPath();
+          if (e.isPlayer) {
+            mCtx.arc(mx, my, 4.5, 0, Math.PI * 2);
+            mCtx.fillStyle = '#ffffff';
+            mCtx.fill();
+            mCtx.lineWidth = 2;
+            mCtx.strokeStyle = e.fill;
+            mCtx.stroke();
+          } else {
+            mCtx.arc(mx, my, 2.8, 0, Math.PI * 2);
+            mCtx.fillStyle = e.fill;
+            mCtx.fill();
+          }
+        }
+
+        mCtx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Background
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Screen shake offset
+        let sx = 0, sy = 0;
+        if (shakeTime > 0) {
+          sx = (Math.random() - 0.5) * shakeMag * 2;
+          sy = (Math.random() - 0.5) * shakeMag * 2;
+        }
+
+        ctx.translate(viewW / 2 + sx, viewH / 2 + sy);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.x, -cam.y);
+
+        // Arena Floor Circle
+        ctx.beginPath();
+        ctx.arc(0, 0, ARENA_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        // Subtle Grid inside Arena
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, ARENA_RADIUS - 7, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1.5;
+        const step = 100;
+        ctx.beginPath();
+        for (let x = -ARENA_RADIUS; x <= ARENA_RADIUS; x += step) {
+          ctx.moveTo(x, -ARENA_RADIUS);
+          ctx.lineTo(x, ARENA_RADIUS);
+        }
+        for (let y = -ARENA_RADIUS; y <= ARENA_RADIUS; y += step) {
+          ctx.moveTo(-ARENA_RADIUS, y);
+          ctx.lineTo(ARENA_RADIUS, y);
+        }
+        ctx.stroke();
+
+        // Draw baked 2.5D territories
+        ctx.drawImage(territoryCanvas, -ARENA_RADIUS, -ARENA_RADIUS, WORLD_SIZE, WORLD_SIZE);
+        ctx.restore();
+
+        // Kui mängija võitis ja terve ring on ekraanil näha, joonista ringi peale suur rõõmus naerunägu
+        if (gameState === 'gameover' && isVictoryZoom) {
+          const fitZoom = Math.min(viewW, viewH) / (WORLD_SIZE * 1.18);
+          if (cam.zoom <= fitZoom * 1.18 || victoryTimer > 1.2) {
+            const smileAlpha = Math.min(1, Math.max(0, (victoryTimer - 0.5) * 1.6));
+            const pulse = 1 + Math.sin(performance.now() / 220) * 0.04;
+            ctx.save();
+            ctx.globalAlpha = smileAlpha;
+            ctx.translate(0, 0);
+            ctx.scale(pulse, pulse);
+            ctx.font = `${Math.round(ARENA_RADIUS * 1.15)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('😄', 0, 20);
+            ctx.restore();
+          }
+        }
+
+        // Draw Active Trails
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const e of entities) {
+          if (!e.alive || e.trail.length < 1) continue;
+          ctx.beginPath();
+          ctx.moveTo(e.trail[0].x, e.trail[0].y);
+          for (let i = 1; i < e.trail.length; i++) {
+            ctx.lineTo(e.trail[i].x, e.trail[i].y);
+          }
+          ctx.lineTo(e.x, e.y);
+
+          // 2.5D shadow under trail
+          ctx.lineWidth = PLAYER_RADIUS * 1.15;
+          ctx.strokeStyle = e.side;
+          ctx.save();
+          ctx.translate(0, 4);
+          ctx.stroke();
+          ctx.restore();
+
+          // Top of trail
+          ctx.lineWidth = PLAYER_RADIUS * 1.08;
+          ctx.strokeStyle = e.trailColor;
+          ctx.stroke();
+        }
+
+        // Joonista rongivagunid (kinnipüütud tegelased) võitja selja taga
+        for (const e of entities) {
+          if (!e.alive || !e.wagons || e.wagons.length === 0) continue;
+          for (let wIdx = e.wagons.length - 1; wIdx >= 0; wIdx--) {
+            const w = e.wagons[wIdx];
+            const hIdx = Math.min(e.history.length - 1, (wIdx + 1) * 8);
+            const pt = e.history[hIdx];
+            if (!pt) continue;
+
+            // Vari vaguni all
+            ctx.beginPath();
+            ctx.ellipse(pt.x, pt.y + 9, PLAYER_RADIUS * 0.72, PLAYER_RADIUS * 0.42, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+            ctx.fill();
+
+            // Natuke pisem tegelane
+            ctx.save();
+            ctx.translate(pt.x, pt.y - 3);
+            ctx.font = `${Math.round(PLAYER_RADIUS * 1.55)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(w.emoji, 0, 0);
+            ctx.restore();
+          }
+        }
+
+        // Draw Players (2.5D extruded cubes with drop shadow)
+        const nowSec = performance.now() / 1000;
+        for (const e of entities) {
+          if (!e.alive) continue;
+
+          // Spawn protection pulsing shield ring
+          if (e.spawnProtect > 0) {
+            const pulse = 1 + Math.sin(nowSec * 12) * 0.12;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, (PLAYER_RADIUS + 14) * pulse, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.stroke();
+          }
+
+          ctx.save();
+          ctx.translate(e.x, e.y);
+
+          // Drop shadow
+          ctx.beginPath();
+          ctx.ellipse(0, 12, PLAYER_RADIUS * 1.15, PLAYER_RADIUS * 0.65, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+          ctx.fill();
+
+          ctx.restore();
+
+          // Larger character emoji without colored cube behind it
+          const charY = e.y - 6;
+          ctx.save();
+          ctx.translate(e.x, charY);
+          ctx.font = `${Math.round(PLAYER_RADIUS * 2.45)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(e.emoji, 0, 0);
+
+          // Funny googly eyes & cheeky smile on top of the character
+          const lookX = Math.cos(e.angle) * 2.2;
+          const lookY = Math.sin(e.angle) * 1.6;
+          // Left eye
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(-5.5, -2.5, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Right eye
+          ctx.beginPath();
+          ctx.arc(5.5, -2.5, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Pupils
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(-5.5 + lookX, -2.5 + lookY, 2.0, 0, Math.PI * 2);
+          ctx.arc(5.5 + lookX, -2.5 + lookY, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          // Goofy smile
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 2.5, 5.5, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+          ctx.restore();
+
+          // Name tag below character
+          ctx.save();
+          ctx.font = '800 12px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.strokeText(e.name, e.x, e.y + PLAYER_RADIUS + 4);
+          ctx.fillStyle = e.isPlayer ? '#1d4ed8' : '#1e293b';
+          ctx.fillText(e.name, e.x, e.y + PLAYER_RADIUS + 4);
+          ctx.restore();
+        }
+
+        // Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          ctx.restore();
+        }
+
+        // Floating Popups
+        ctx.font = '900 22px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        for (const pop of popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Draw floating touch joystick indicator in screen space
+        if (joy.active && gameState === 'playing') {
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.beginPath();
+          ctx.arc(joy.originX, joy.originY, 44, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+          ctx.stroke();
+
+          const dx = joy.currX - joy.originX;
+          const dy = joy.currY - joy.originY;
+          const dist = Math.min(34, Math.hypot(dx, dy));
+          const ang = Math.atan2(dy, dx);
+          const kx = joy.originX + Math.cos(ang) * dist;
+          const ky = joy.originY + Math.sin(ang) * dist;
+
+          ctx.beginPath();
+          ctx.arc(kx, ky, 18, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (gameState === 'playing') {
+          drawMinimap();
+        }
+      }
+
+      // ============================================================
+      // MAIN LOOP
+      // ============================================================
+      function gameLoop(ts) {
+        if (!lastTime) lastTime = ts;
+        const dt = Math.min(0.05, (ts - lastTime) / 1000);
+        lastTime = ts;
+
+        update(dt);
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = () => {
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
